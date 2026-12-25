@@ -26,6 +26,12 @@ RUN npm ci --omit=dev
 # Cloud Run injects PORT; SvelteKit node adapter reads HOST + PORT
 ENV HOST=0.0.0.0
 
+# The login limiter counts per client address. Cloud Run appends that address as
+# the last X-Forwarded-For entry; anything before it can be made up by the client.
+# Behind an extra load balancer or CDN, raise XFF_DEPTH to match.
+ENV ADDRESS_HEADER=X-Forwarded-For
+ENV XFF_DEPTH=1
+
 EXPOSE 3000
 
 CMD ["node", "build/index.js"]
