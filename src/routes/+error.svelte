@@ -22,4 +22,9 @@
 	h1 {
 		font-size: 1.5rem;
 	}
+
+	p a {
+		display: inline-block;
+		padding: 0.625rem 0;
+	}
 </style>
