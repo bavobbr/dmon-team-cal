@@ -25,7 +25,8 @@ A web app for **D-Mon Hockey Club** that shows match and training attendance per
 - Exports all teams at once to `.xlsx` (one sheet per team, plus a combined **Data** sheet) with
   a real-time progress bar
 - Exports a player list (ID, name, team) across all teams
-- Protected by HTTP Basic Auth — single shared club password
+- Protected by HTTP Basic Auth — single shared club password; an address is blocked for up to
+  15 minutes after 20 wrong passwords
 
 ---
 
@@ -51,6 +52,7 @@ src/
 │   ├── types.ts                 # Shared TypeScript interfaces
 │   ├── server/
 │   │   ├── auth.ts              # Twizzit session cookie (2h cache, CSRF login)
+│   │   ├── login.ts             # Basic Auth parsing + failed-login limiter
 │   │   ├── constants.ts         # ORG_ID, fallback season ID, attendance type IDs
 │   │   ├── season.ts            # Current-season discovery + half-season ranges
 │   │   ├── activity-types.ts    # Subtype colours per family (Wedstrijd / Training types)
@@ -150,6 +152,9 @@ gcloud run deploy dmon-team-cal \
 - `--source .` builds the Docker image via Cloud Build (no local Docker needed)
 - `--allow-unauthenticated` lets Cloud Run receive requests — the app's own Basic Auth gate handles access control
 - Cloud Run injects `PORT` automatically; the Node adapter reads it
+- The login limiter reads the client address from the last `X-Forwarded-For` entry
+  (`ADDRESS_HEADER` / `XFF_DEPTH` in the `Dockerfile`). To check it after a deploy, enter a wrong
+  password and compare the `[login] failed attempt from ...` log line with your own public IP
 
 ---
 
