@@ -25,7 +25,7 @@
 		{/each}
 	</div>
 	{#if downloadHref}
-		<a href={downloadHref} class="download">Download Excel</a>
+		<a href={downloadHref} class="download" aria-label="Download Excel" title="Download Excel">Excel</a>
 	{/if}
 </div>
 
