@@ -1,8 +1,21 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { LayoutData } from './$types';
+	import { RECENT_KEY, addRecent, parseRecent } from '$lib/teams';
 
 	let { data, children }: { data: LayoutData; children: Snippet } = $props();
+
+	// Remember the team for "Laatst bekeken" on the home page
+	$effect(() => {
+		if (!data.team) return;
+		const { id, name } = data.team;
+		try {
+			const recent = addRecent(parseRecent(localStorage.getItem(RECENT_KEY)), { id, name });
+			localStorage.setItem(RECENT_KEY, JSON.stringify(recent));
+		} catch {
+			// Storage is blocked or full: the shortcut just stays away
+		}
+	});
 </script>
 
 <a href="/" class="back">← Ploegen</a>
