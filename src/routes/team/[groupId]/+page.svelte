@@ -7,14 +7,14 @@
 </script>
 
 <svelte:head>
-	<title>D-Mon Hockey — Aanwezigheid</title>
+	<title>{data.team?.name ?? 'Onbekende ploeg'} – Wedstrijden</title>
 </svelte:head>
 
 <TeamToolbar
 	groupId={data.groupId}
 	tab="matches"
 	ranges={[
-		{ label: 'Vandaag', href: `/team/${data.groupId}`, active: data.from === 'today' },
+		{ label: 'Komend', href: `/team/${data.groupId}`, active: data.from === 'today' },
 		{ label: 'Seizoen', href: `/team/${data.groupId}?from=season`, active: data.from === 'season' }
 	]}
 	downloadHref={data.columns.length > 0 ? `/team/${data.groupId}/download?from=${data.from}` : null}
