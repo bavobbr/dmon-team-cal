@@ -70,6 +70,15 @@
 	}
 
 	@media (max-width: 699px) {
+		header {
+			padding: 0.375rem 1rem;
+		}
+
+		.brand {
+			display: inline-block;
+			padding: 0.625rem 0;
+		}
+
 		main {
 			padding: 0.5rem 1rem 2rem;
 		}

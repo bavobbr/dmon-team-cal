@@ -6,24 +6,28 @@ A web app for **D-Mon Hockey Club** that shows match and training attendance per
 
 ## What it does
 
-- Lists all active teams grouped by category (Onderbouw, Middenbouw, Bovenbouw)
-- Each team page has two tabs, **Wedstrijden** and **Trainingen**, each a players × activities
-  grid with colour-coded dots
+- Lists all active teams grouped by category (Onderbouw, Middenbouw, Bovenbouw, and the two indoor
+  categories), with a filter and the teams opened last on this device
+- Each team page has two tabs, **Wedstrijden** and **Trainingen**. Phones show a card per activity:
+  who still has to answer, who is absent and why, who is coming. Wider screens show a
+  players × activities table; for matches the next one also gets a card above it
+- Statuses have their own mark, so they can be told apart without colour: ✓ aanwezig, ✕ afwezig,
+  amber ✕ afwezig met reden, ? nog open, – niet uitgenodigd
 - Activities are identified by Twizzit's `eventType`: 3 = Wedstrijd (Competitiewedstrijd and
   Oefenwedstrijd), 2 = Training — meetings, events and shifts are excluded
-- **Wedstrijden** answers "who has indicated presence?": **Vandaag** (from today) or **Seizoen**
-  (the current half-season)
+- **Wedstrijden** answers "who has indicated presence?": **Komend** (from today) or **Seizoen**
+  (the current half-season). Without upcoming matches, Komend shows the last 3 played
 - **Trainingen** answers "who came to train?": **Recent** (the last 4 weeks up to today) or
-  **Seizoen**. Coaches correct attendance in Twizzit after training, so past trainings show who
-  actually came. Totals and the **%** attendance rate count only trainings that already
-  started; planned trainings are greyed out
+  **Seizoen**. Without trainings in those weeks, Recent shows the last 4. Coaches correct
+  attendance in Twizzit after training, so past trainings show who actually came. Totals and the
+  **%** attendance rate count only trainings that already started; planned trainings are greyed out
 - Half-seasons run 1 August – 31 December and 1 January – 31 July; the one containing today is used
 - The current Twizzit season is discovered at runtime, so a season rollover needs no code change
 - Exports a single team to `.xlsx`: the match or training grid plus a flat **Data** sheet (one
   row per player per activity, with IDs, a real date column, the status and the reason the
   player gave) for analysis in other tools. For matches it also has the opponent and home/away
 - Exports all teams at once to `.xlsx` (one sheet per team, plus a combined **Data** sheet) with
-  a real-time progress bar
+  a real-time progress bar; teams that could not be loaded are named afterwards
 - Exports a player list (ID, name, team) across all teams
 - Protected by HTTP Basic Auth — single shared club password; an address is blocked for up to
   15 minutes after 20 wrong passwords
@@ -50,6 +54,8 @@ src/
 ├── hooks.server.ts              # Basic Auth on every request
 ├── lib/
 │   ├── types.ts                 # Shared TypeScript interfaces
+│   ├── attendance.ts            # What an attendance record means: status, totals, card order
+│   ├── teams.ts                 # Team filter + recently viewed teams
 │   ├── server/
 │   │   ├── auth.ts              # Twizzit session cookie (2h cache, CSRF login)
 │   │   ├── login.ts             # Basic Auth parsing + failed-login limiter
@@ -62,23 +68,29 @@ src/
 │   │   ├── twizzit-scrape.ts    # Parses window.initActivityDetails() JS objects (10m cache)
 │   │   └── xlsx-builder.ts      # Builds styled Excel worksheets
 │   └── components/
+│       ├── ActivityCards.svelte    # One card per activity: open / afwezig / aanwezig
 │       ├── AttendanceTable.svelte  # Shared players × activities grid
+│       ├── Exports.svelte          # All-teams downloads with progress and errors
+│       ├── Legend.svelte           # Explains the status marks
+│       ├── StatusMark.svelte       # The mark for one status
 │       └── TeamToolbar.svelte      # Wedstrijden/Trainingen tabs, range toggle, download
 └── routes/
+    ├── +error.svelte            # Error and not-found page
     ├── +page.server.ts          # Home: fetch & group all teams
-    ├── +page.svelte             # Home: team list + all-teams download buttons
+    ├── +page.svelte             # Home: team filter, team list, exports
     ├── download/all/
     │   └── +server.ts           # SSE endpoint: all-teams Excel export, ?kind=match|training
     ├── download/roster/
     │   └── +server.ts           # Player list Excel export
     └── team/[groupId]/
+        ├── +layout.server.ts    # Looks up the team; +layout.svelte shows its name
         ├── +page.server.ts      # Matches: load columns & rows, ?from= param
-        ├── +page.svelte         # Matches: attendance table
+        ├── +page.svelte         # Matches: cards + attendance table
         ├── download/
         │   └── +server.ts       # Single-team match Excel (grid + Data sheet)
         └── trainingen/
             ├── +page.server.ts  # Trainings: ?from=season, default last 4 weeks
-            ├── +page.svelte     # Trainings: attendance table with %
+            ├── +page.svelte     # Trainings: cards + attendance table with %
             └── download/
                 └── +server.ts   # Single-team training Excel (grid + Data sheet)
 ```
