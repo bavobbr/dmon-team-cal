@@ -3,8 +3,14 @@
 	--color-surface: #ffffff;
 	--color-border: #e5e7eb;
 	--color-text: #111827;
-	--color-text-muted: #6b7280;
+	--color-text-muted: #4b5563;
 	--color-primary: #0A79B2;
+	--color-header: #133B63;
+	--color-hover: #eff6ff;
+	--status-yes: #1B7F55;
+	--status-no: #C0321A;
+	--status-excused: #F5A623;
+	--status-open: #4b5563;
 	--radius: 6px;
 }
 
@@ -31,4 +37,9 @@ a:hover {
 
 h1, h2, h3 {
 	margin: 0 0 0.5rem;
+}
+
+:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
 }
