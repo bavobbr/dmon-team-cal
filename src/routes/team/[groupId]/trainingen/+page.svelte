@@ -7,7 +7,7 @@
 </script>
 
 <svelte:head>
-	<title>D-Mon Hockey — Trainingen</title>
+	<title>{data.team?.name ?? 'Onbekende ploeg'} – Trainingen</title>
 </svelte:head>
 
 <TeamToolbar

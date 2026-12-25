@@ -7,7 +7,7 @@
 	}: {
 		groupId: number;
 		tab: 'matches' | 'trainings';
-		/** Date range options for the current tab, e.g. Vandaag / Seizoen */
+		/** Date range options for the current tab, e.g. Komend / Seizoen */
 		ranges: Array<{ label: string; href: string; active: boolean }>;
 		/** Excel download for the current view, or null to hide the button */
 		downloadHref?: string | null;
@@ -15,18 +15,17 @@
 </script>
 
 <div class="toolbar">
-	<a href="/" class="back">← Ploegen</a>
 	<div class="toggle tabs">
-		<a href="/team/{groupId}" class:active={tab === 'matches'}>Wedstrijden</a>
-		<a href="/team/{groupId}/trainingen" class:active={tab === 'trainings'}>Trainingen</a>
+		<a href="/team/{groupId}" class:active={tab === 'matches'} aria-current={tab === 'matches' ? 'page' : undefined}>Wedstrijden</a>
+		<a href="/team/{groupId}/trainingen" class:active={tab === 'trainings'} aria-current={tab === 'trainings' ? 'page' : undefined}>Trainingen</a>
 	</div>
 	<div class="toggle">
 		{#each ranges as range}
-			<a href={range.href} class:active={range.active}>{range.label}</a>
+			<a href={range.href} class:active={range.active} aria-current={range.active ? 'true' : undefined}>{range.label}</a>
 		{/each}
 	</div>
 	{#if downloadHref}
-		<a href={downloadHref} class="download">⬇ Download Excel</a>
+		<a href={downloadHref} class="download">Download Excel</a>
 	{/if}
 </div>
 
@@ -34,12 +33,8 @@
 	.toolbar {
 		display: flex;
 		align-items: center;
-		gap: 1rem;
-		margin-bottom: 1.25rem;
-	}
-
-	.back {
-		font-size: 0.875rem;
+		gap: 0.75rem 1rem;
+		margin-bottom: 1rem;
 	}
 
 	.toggle {
@@ -48,11 +43,11 @@
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius);
 		overflow: hidden;
-		font-size: 0.875rem;
+		font-size: 0.9375rem;
 	}
 
 	.toggle a {
-		padding: 0.3rem 0.75rem;
+		padding: 0.375rem 0.875rem;
 		background: var(--color-surface);
 		text-decoration: none;
 		color: inherit;
@@ -64,26 +59,26 @@
 	}
 
 	.toggle a:hover:not(.active) {
-		background: #eff6ff;
+		background: var(--color-hover);
 	}
 
 	.toggle a.active {
-		background: #133B63;
+		background: var(--color-header);
 		color: #fff;
 	}
 
 	.download {
 		margin-left: auto;
-		font-size: 0.875rem;
-		padding: 0.35rem 0.75rem;
-		background: #133B63;
-		color: #fff;
+		font-size: 0.9375rem;
+		padding: 0.375rem 0.875rem;
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
 		border-radius: var(--radius);
 		text-decoration: none;
 	}
 
 	.download:hover {
-		background: #0A79B2;
+		background: var(--color-hover);
 		text-decoration: none;
 	}
 
@@ -93,5 +88,13 @@
 
 	.tabs a {
 		font-weight: 600;
+	}
+
+	@media (max-width: 699px) {
+		.toggle a,
+		.download {
+			padding-top: 0.6875rem;
+			padding-bottom: 0.6875rem;
+		}
 	}
 </style>
