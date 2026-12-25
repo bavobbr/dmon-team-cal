@@ -31,6 +31,7 @@
 	counts={(col) => col.isPast}
 	dimmed={(col) => !col.isPast}
 	showRate
+	scrollToLatest={data.from === 'season'}
 >
 	{#snippet header(col)}
 		<span class="match-date">{col.date}</span>
