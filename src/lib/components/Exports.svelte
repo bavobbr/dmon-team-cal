@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
+
 	let { section }: { section: 'outdoor' | 'indoor' } = $props();
 
 	type Kind = 'match' | 'training';
@@ -23,7 +25,12 @@
 	let kind = $state<Kind>('match');
 	let done = $state(0);
 	let total = $state(0);
+	/** Teams missing from the file, and teams with activities missing */
 	let failed = $state<string[]>([]);
+	let incomplete = $state<string[]>([]);
+
+	// Leaving the page stops the export, like closing the window does
+	onDestroy(stop);
 
 	function start(which: Kind) {
 		kind = which;
@@ -31,6 +38,7 @@
 		done = 0;
 		total = 0;
 		failed = [];
+		incomplete = [];
 		if (!dialog.open) dialog.showModal();
 
 		source = new EventSource(`/download/all?kind=${which}&section=${section}`);
@@ -44,7 +52,8 @@
 				stop();
 				save(msg.file, FILES[section][which]);
 				failed = msg.failed;
-				if (failed.length > 0) status = 'incomplete';
+				incomplete = msg.incomplete;
+				if (failed.length + incomplete.length > 0) status = 'incomplete';
 				else dialog.close();
 			} else if (msg.type === 'error') {
 				fail();
@@ -98,7 +107,14 @@
 		</div>
 	{:else if status === 'incomplete'}
 		<h2 id="export-title-{section}">Het bestand is niet volledig</h2>
-		<p role="alert">Niet in het bestand, want niet geladen: {failed.join(', ')}.</p>
+		<div role="alert">
+			{#if failed.length > 0}
+				<p>Niet in het bestand, want niet geladen: {failed.join(', ')}.</p>
+			{/if}
+			{#if incomplete.length > 0}
+				<p>Hier ontbreken activiteiten of aanwezigheden: {incomplete.join(', ')}.</p>
+			{/if}
+		</div>
 		<div class="actions">
 			<button type="button" onclick={() => start(kind)}>Opnieuw proberen</button>
 			<button type="button" onclick={() => dialog.close()}>Sluiten</button>

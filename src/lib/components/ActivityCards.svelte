@@ -1,6 +1,6 @@
-<script lang="ts" generics="C extends { eventId: number; start: string; date: string; isPast: boolean }">
+<script lang="ts" generics="C extends { eventId: number; start: string; date: string; isPast: boolean; loaded: boolean }">
 	import type { PlayerRow } from '$lib/types';
-	import { cardOrder, groupPlayers } from '$lib/attendance';
+	import { cardOrder, groupPlayers, type PlayerAnswer, type Status } from '$lib/attendance';
 	import StatusMark from './StatusMark.svelte';
 
 	let {
@@ -21,6 +21,20 @@
 	);
 </script>
 
+{#snippet group(label: string, status: Status, answers: PlayerAnswer[])}
+	{#if answers.length > 0}
+		<section class={status}>
+			<!-- The heading says it already, so the mark is hidden from screen readers -->
+			<h3><span aria-hidden="true"><StatusMark {status} /></span>{label}</h3>
+			<ul>
+				{#each answers as { row, reason } (row.contactId)}
+					<li>{row.fullName}{#if reason}{' '}<span class="reason">– {reason}</span>{/if}</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+{/snippet}
+
 <div class="cards wide-{wide}">
 	{#each cards as { col, groups }, i (col.eventId)}
 		<details open={i === 0}>
@@ -28,37 +42,22 @@
 				<span class="date">{col.date}</span>
 				<span class="title">{title(col)}</span>
 				<span class="tally">
-					<span>{groups.present.length} aanwezig</span>
-					<span>{groups.absent.length} afwezig</span>
-					<span class:attention={groups.open.length > 0 && !col.isPast}>{groups.open.length} open</span>
+					{#if col.loaded}
+						<span>{groups.present.length} aanwezig</span>
+						<span>{groups.absent.length} afwezig</span>
+						<span class:attention={groups.open.length > 0 && !col.isPast}>{groups.open.length} open</span>
+					{:else}
+						<span>Aanwezigheid niet geladen</span>
+					{/if}
 				</span>
 			</summary>
 			<div class="groups">
-				{#if groups.open.length > 0}
-					<section>
-						<h3><StatusMark status="open" />{col.isPast ? 'Geen antwoord' : 'Nog open'}</h3>
-						<ul>
-							{#each groups.open as row (row.contactId)}<li>{row.fullName}</li>{/each}
-						</ul>
-					</section>
-				{/if}
-				{#if groups.absent.length > 0}
-					<section>
-						<h3><StatusMark status="no" />Afwezig</h3>
-						<ul>
-							{#each groups.absent as { row, reason } (row.contactId)}
-								<li>{row.fullName}{#if reason}{' '}<span class="reason">– {reason}</span>{/if}</li>
-							{/each}
-						</ul>
-					</section>
-				{/if}
-				{#if groups.present.length > 0}
-					<section class="present">
-						<h3><StatusMark status="yes" />Aanwezig</h3>
-						<ul>
-							{#each groups.present as row (row.contactId)}<li>{row.fullName}</li>{/each}
-						</ul>
-					</section>
+				{#if col.loaded}
+					{@render group(col.isPast ? 'Geen antwoord' : 'Nog open', 'open', groups.open)}
+					{@render group('Afwezig', 'no', groups.absent)}
+					{@render group('Aanwezig', 'yes', groups.present)}
+				{:else}
+					<p>Twizzit gaf geen antwoord voor deze activiteit.</p>
 				{/if}
 			</div>
 		</details>
@@ -126,6 +125,10 @@
 		border-top: 1px solid var(--color-border);
 	}
 
+	.groups p {
+		margin: 0;
+	}
+
 	h3 {
 		display: flex;
 		align-items: center;
@@ -171,11 +174,11 @@
 		}
 
 		/* The longest list: several columns, so the table stays close */
-		.present {
+		.yes {
 			flex: 3 1 24rem;
 		}
 
-		.present ul {
+		.yes ul {
 			columns: 11rem;
 		}
 	}

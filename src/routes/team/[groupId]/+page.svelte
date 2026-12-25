@@ -21,6 +21,12 @@
 	downloadHref={data.columns.length > 0 ? `/team/${data.groupId}/download?from=${data.from}` : null}
 />
 
+{#if data.incomplete}
+	<p class="notice">
+		Een deel van de gegevens kon niet geladen worden uit Twizzit. Herlaad de pagina om het opnieuw te proberen.
+	</p>
+{/if}
+
 {#if data.view === 'fallback'}
 	<p class="notice">
 		Geen wedstrijden meer gepland in {data.team?.indoor ? 'dit indoorseizoen' : 'deze seizoenshelft'}. Dit waren de laatste.

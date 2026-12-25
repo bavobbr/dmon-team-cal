@@ -44,10 +44,11 @@ test('groupPlayers: each invited player lands in exactly one group', () => {
 	const cleo = row(3, 'Cleo', att(42038));
 	const dina = row(4, 'Dina', att(42033));
 	const evi = row(5, 'Evi');
-	assert.deepEqual(groupPlayers([anna, bea, cleo, dina, evi], 7), {
-		open: [dina],
+	const fien = row(6, 'Fien', att(42028, 'Komt later'));
+	assert.deepEqual(groupPlayers([anna, bea, cleo, dina, evi, fien], 7), {
+		open: [{ row: dina, reason: null }],
 		absent: [{ row: bea, reason: 'Ziek' }, { row: cleo, reason: null }],
-		present: [anna]
+		present: [{ row: anna, reason: null }, { row: fien, reason: 'Komt later' }]
 	});
 });
 

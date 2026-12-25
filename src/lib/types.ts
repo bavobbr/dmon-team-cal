@@ -46,6 +46,8 @@ export interface MatchColumn {
 	isHome: boolean;
 	/** Already started */
 	isPast: boolean;
+	/** False when Twizzit did not return the activity page, so attendance is unknown */
+	loaded: boolean;
 }
 
 export interface TrainingColumn {
@@ -58,6 +60,8 @@ export interface TrainingColumn {
 	name: string;
 	/** Already started — only these count towards totals and attendance rate */
 	isPast: boolean;
+	/** False when Twizzit did not return the activity page, so attendance is unknown */
+	loaded: boolean;
 }
 
 export interface PlayerRow {

@@ -1,6 +1,7 @@
 import { fetchCompetitionTeamId, fetchActivityFeed, fetchGroupRoster } from './twizzit-api';
 import { fetchActivityDetails } from './twizzit-scrape';
 import { getSeasonRange, getRecentRange, brusselsNow } from './season';
+import { orLatest, type View } from './view';
 import type {
 	ActivityKind,
 	MatchColumn,
@@ -29,9 +30,6 @@ const RECENT_TRAINING_DAYS = 28;
 const FALLBACK_DAYS = 150;
 const FALLBACK_MATCHES = 3;
 const FALLBACK_TRAININGS = 4;
-
-/** Which activities a team page shows: its default range, the latest ones instead, or the season */
-export type View = 'default' | 'fallback' | 'season';
 
 function extractOpponent(eventName: string, isHome: boolean): string {
 	const sep = ' - ';
@@ -62,6 +60,12 @@ interface ResolvedActivity {
 	details: ActivityDetails | null;
 }
 
+interface Resolved {
+	activities: ResolvedActivity[];
+	/** True when at least one activity page could not be fetched */
+	incomplete: boolean;
+}
+
 /**
  * Fetch each feed event's activity page and keep the ones of the given kind.
  * eventType is the authority; the feed's colour only narrowed down which pages
@@ -71,22 +75,24 @@ interface ResolvedActivity {
 async function resolveActivities(
 	feedEvents: FeedEvent[],
 	kind: ActivityKind
-): Promise<ResolvedActivity[]> {
+): Promise<Resolved> {
 	const results = await Promise.allSettled(feedEvents.map((e) => fetchActivityDetails(e.id)));
 
-	const resolved: ResolvedActivity[] = [];
+	const activities: ResolvedActivity[] = [];
+	let incomplete = false;
 	for (let i = 0; i < feedEvents.length; i++) {
 		const result = results[i];
 		if (result.status === 'rejected') {
 			console.error(`Activity fetch failed for event ${feedEvents[i].id}:`, result.reason);
-			if (feedEvents[i].definite) resolved.push({ event: feedEvents[i], details: null });
+			incomplete = true;
+			if (feedEvents[i].definite) activities.push({ event: feedEvents[i], details: null });
 			continue;
 		}
 		if (result.value.eventType !== EVENT_TYPE[kind]) continue;
 		if (kind === 'training' && isFreeTraining(result.value)) continue;
-		resolved.push({ event: feedEvents[i], details: result.value });
+		activities.push({ event: feedEvents[i], details: result.value });
 	}
-	return resolved;
+	return { activities, incomplete };
 }
 
 interface Roster {
@@ -156,6 +162,7 @@ function buildRows({ players: rosterPlayers, staff }: Roster, resolved: Resolved
 export interface TeamData {
 	columns: MatchColumn[];
 	rows: PlayerRow[];
+	incomplete: boolean;
 }
 
 /** Matches in the range; `last` keeps only that many of the latest ones */
@@ -171,7 +178,8 @@ export async function loadTeamData(
 	]);
 
 	// Cut before the rows are built, so guests of dropped matches don't appear
-	const resolved = (await resolveActivities(feedEvents, 'match')).slice(-last);
+	const { activities, incomplete } = await resolveActivities(feedEvents, 'match');
+	const resolved = activities.slice(-last);
 
 	const now = brusselsNow();
 	const columns: MatchColumn[] = resolved.map(({ event, details }) => {
@@ -187,11 +195,12 @@ export async function loadTeamData(
 			name: event.name,
 			opponent: extractOpponent(event.name, isHome),
 			isHome,
-			isPast: event.date <= now
+			isPast: event.date <= now,
+			loaded: details !== null
 		};
 	});
 
-	return { columns, rows: buildRows(roster, resolved) };
+	return { columns, rows: buildRows(roster, resolved), incomplete };
 }
 
 /** What the match tab and its download show */
@@ -205,10 +214,12 @@ export async function loadMatchView(
 
 	// Starts today but keeps the current season's end bound
 	const upcoming = await loadTeamData(groupId, { ...seasonRange, from: brusselsNow().slice(0, 10) });
-	if (upcoming.columns.length > 0) return { ...upcoming, view: 'default' };
-
-	const latest = await loadTeamData(groupId, getRecentRange(FALLBACK_DAYS), FALLBACK_MATCHES);
-	return { ...latest, view: latest.columns.length > 0 ? 'fallback' : 'default' };
+	// A match that started earlier today is in that range too, but isn't upcoming any more
+	return orLatest(
+		upcoming,
+		({ columns }) => columns.some((c) => !c.isPast),
+		() => loadTeamData(groupId, getRecentRange(FALLBACK_DAYS), FALLBACK_MATCHES)
+	);
 }
 
 // ─── Trainings ────────────────────────────────────────────────────────────────
@@ -216,6 +227,7 @@ export async function loadMatchView(
 export interface TrainingData {
 	columns: TrainingColumn[];
 	rows: PlayerRow[];
+	incomplete: boolean;
 }
 
 /** Trainings in the range; `last` keeps only that many of the latest ones */
@@ -229,18 +241,20 @@ export async function loadTrainingData(
 		loadRoster(groupId)
 	]);
 
-	const resolved = (await resolveActivities(feedEvents, 'training')).slice(-last);
+	const { activities, incomplete } = await resolveActivities(feedEvents, 'training');
+	const resolved = activities.slice(-last);
 
 	const now = brusselsNow();
-	const columns: TrainingColumn[] = resolved.map(({ event }) => ({
+	const columns: TrainingColumn[] = resolved.map(({ event, details }) => ({
 		eventId: event.id,
 		start: event.date,
 		date: formatColumnDate(event.date),
 		name: event.name,
-		isPast: event.date <= now
+		isPast: event.date <= now,
+		loaded: details !== null
 	}));
 
-	return { columns, rows: buildRows(roster, resolved) };
+	return { columns, rows: buildRows(roster, resolved), incomplete };
 }
 
 /** What the training tab and its download show. By default the last four weeks: who came? */
@@ -252,8 +266,9 @@ export async function loadTrainingView(
 	if (season) return { ...(await loadTrainingData(groupId, getSeasonRange(indoor))), view: 'season' };
 
 	const recent = await loadTrainingData(groupId, getRecentRange(RECENT_TRAINING_DAYS));
-	if (recent.columns.length > 0) return { ...recent, view: 'default' };
-
-	const latest = await loadTrainingData(groupId, getRecentRange(FALLBACK_DAYS), FALLBACK_TRAININGS);
-	return { ...latest, view: latest.columns.length > 0 ? 'fallback' : 'default' };
+	return orLatest(
+		recent,
+		({ columns }) => columns.length > 0,
+		() => loadTrainingData(groupId, getRecentRange(FALLBACK_DAYS), FALLBACK_TRAININGS)
+	);
 }

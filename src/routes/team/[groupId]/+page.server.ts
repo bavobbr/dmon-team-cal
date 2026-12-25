@@ -10,11 +10,14 @@ export const load: PageServerLoad = async ({ params, url, parent }) => {
 	const season = url.searchParams.get('from') === 'season';
 	try {
 		// Teams outside the team list (e.g. an old bookmark) use the outdoor season
-		const { columns, rows, view } = await loadMatchView(groupId, season, team?.indoor ?? false);
-		return { columns, rows, view, groupId, from: season ? 'season' : 'today' };
+		const { columns, rows, view, incomplete } = await loadMatchView(groupId, season, team?.indoor ?? false);
+		return { columns, rows, view, incomplete, groupId, from: season ? 'season' : 'today' };
 	} catch (e) {
 		// Twizzit answers 500 for a group that doesn't exist
-		if (!team) throw error(404, 'Team not found');
+		if (!team) {
+			console.error(`[team] ${groupId} is not in the team list and could not be loaded:`, e);
+			throw error(404, 'Team not found');
+		}
 		throw e;
 	}
 };

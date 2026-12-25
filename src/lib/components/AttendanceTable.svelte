@@ -1,7 +1,8 @@
-<script lang="ts" generics="C extends { eventId: number; isPast: boolean }">
+<script lang="ts" generics="C extends { eventId: number; isPast: boolean; loaded: boolean }">
 	import type { Snippet } from 'svelte';
 	import type { PlayerRow } from '$lib/types';
 	import { STATUS_LABEL, latestIndex, reasonOf, statusOf, tally } from '$lib/attendance';
+	import { latestScroll } from '$lib/table-scroll';
 	import Legend from './Legend.svelte';
 	import StatusMark from './StatusMark.svelte';
 
@@ -50,35 +51,76 @@
 
 	let wrapper = $state<HTMLDivElement>();
 
-	// Show the latest activity and the one after it; earlier ones are to the left
+	// The season opens at the latest activity, every other view at its first one.
+	// Set both, because this table stays when the visitor switches between them.
 	$effect(() => {
-		if (!scrollToLatest || !wrapper) return;
+		if (!wrapper) return;
 		const headers = wrapper.querySelectorAll<HTMLElement>('thead .match-col');
-		const last = headers[Math.min(latestIndex(columns) + 1, headers.length - 1)];
-		if (last) wrapper.scrollLeft = last.offsetLeft + last.offsetWidth - wrapper.clientWidth;
+		const index = latestIndex(columns);
+		const latest = headers[index];
+		if (!scrollToLatest || !latest) {
+			wrapper.scrollLeft = 0;
+			return;
+		}
+		const start = wrapper.getBoundingClientRect().left + wrapper.clientLeft - wrapper.scrollLeft;
+		wrapper.scrollLeft = latestScroll({
+			left: latest.getBoundingClientRect().left - start,
+			width: latest.offsetWidth,
+			next: headers[index + 1]?.offsetWidth ?? 0,
+			names: wrapper.querySelector<HTMLElement>('thead .player-name')?.offsetWidth ?? 0,
+			view: wrapper.clientWidth
+		});
 	});
 
 	// The reason for an absence, on hover, focus or tap. A fixed-position bubble
 	// avoids being clipped by the scrolling table wrapper.
-	let tip = $state<{ text: string; x: number; y: number; below: boolean } | null>(null);
+	let tip = $state<{ text: string; mark: HTMLElement; x: number; y: number; below: boolean } | null>(null);
+	let tipWidth = $state(0);
+	let windowWidth = $state(0);
+
+	const MARGIN = 8;
+	/** Centered on the mark, but never past the edge of the window */
+	const tipX = $derived(
+		tip
+			? Math.max(MARGIN + tipWidth / 2, Math.min(tip.x, windowWidth - MARGIN - tipWidth / 2))
+			: 0
+	);
 
 	function showTip(event: Event, text: string) {
-		const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+		placeTip(event.currentTarget as HTMLElement, text);
+	}
+
+	function placeTip(mark: HTMLElement, text: string) {
+		const rect = mark.getBoundingClientRect();
 		// Flip under the mark when there is no room for the bubble above it
 		const below = rect.top < 60;
-		tip = { text, x: rect.left + rect.width / 2, y: below ? rect.bottom : rect.top, below };
+		tip = { text, mark, x: rect.left + rect.width / 2, y: below ? rect.bottom : rect.top, below };
 	}
 
 	function hideTip() {
 		tip = null;
 	}
+
+	/** Keep the bubble at its mark while scrolling, until the mark is out of view */
+	function followMark() {
+		if (!tip || !wrapper) return;
+		const mark = tip.mark.getBoundingClientRect();
+		const area = wrapper.getBoundingClientRect();
+		const visible =
+			mark.right > area.left && mark.left < area.right &&
+			mark.bottom > Math.max(area.top, 0) && mark.top < Math.min(area.bottom, window.innerHeight);
+		if (visible) placeTip(tip.mark, tip.text);
+		else hideTip();
+	}
 </script>
+
+<svelte:window bind:innerWidth={windowWidth} onscroll={followMark} />
 
 {#if columns.length === 0}
 	<p class="empty">{emptyText}</p>
 {:else}
 	<Legend />
-	<div class="table-wrapper" bind:this={wrapper} onscroll={hideTip}>
+	<div class="table-wrapper" bind:this={wrapper} onscroll={followMark}>
 		<table>
 			<thead>
 				<tr>
@@ -86,6 +128,7 @@
 					{#each columns as col}
 						<th class="match-col" class:dimmed={dimmed(col)}>
 							{@render header(col)}
+							{#if !col.loaded}<span class="not-loaded">Niet geladen</span>{/if}
 						</th>
 					{/each}
 					<th class="total first">Aanw.</th>
@@ -109,8 +152,11 @@
 							{@const att = row.attendances[col.eventId]}
 							{@const status = statusOf(att)}
 							{@const why = reasonOf(att)}
-							<td class:dimmed={dimmed(col)} title={why ? undefined : STATUS_LABEL[status]}>
-								{#if why}
+							{@const label = col.loaded ? STATUS_LABEL[status] : 'Niet geladen'}
+							<td class:dimmed={dimmed(col)} title={why ? undefined : label}>
+								{#if !col.loaded}
+									<span class="visually-hidden">{label}</span>
+								{:else if why}
 									{@const text = `${STATUS_LABEL[status]}: ${why}`}
 									<button
 										type="button"
@@ -142,7 +188,7 @@
 					<tr>
 						<th scope="row" class="player-name">{label}</th>
 						{#each columns as col, i}
-							<td class="total" class:dimmed={dimmed(col)}>{columnTallies[i][key]}</td>
+							<td class="total" class:dimmed={dimmed(col)}>{col.loaded ? columnTallies[i][key] : ''}</td>
 						{/each}
 						<td class="first" colspan={showRate ? 4 : 3}></td>
 					</tr>
@@ -153,7 +199,13 @@
 {/if}
 
 {#if tip}
-	<div class="tip" class:below={tip.below} style="left: {tip.x}px; top: {tip.y}px" role="tooltip">
+	<div
+		class="tip"
+		class:below={tip.below}
+		style="left: {tipX}px; top: {tip.y}px"
+		role="tooltip"
+		bind:offsetWidth={tipWidth}
+	>
 		{tip.text}
 	</div>
 {/if}
@@ -169,6 +221,8 @@
 		max-width: 100%;
 		max-height: 85dvh;
 		overflow: auto;
+		/* Keyboard focus lands beside the names and under the dates, not behind them */
+		scroll-padding: 5rem 0.5rem 0.5rem 15rem;
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius);
 		background: var(--color-surface);
@@ -278,12 +332,26 @@
 	}
 
 	/* Planned activities: what players answered in advance, not yet counted */
-	td.dimmed > :global(*) {
-		opacity: 0.55;
-	}
-
 	.dimmed {
 		color: var(--color-text-muted);
+	}
+
+	tbody .dimmed {
+		background: #eceef1;
+	}
+
+	.not-loaded {
+		display: block;
+		color: var(--status-no);
+		font-size: 0.8125rem;
+	}
+
+	.visually-hidden {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
 	}
 
 	.tip {
@@ -291,7 +359,8 @@
 		z-index: 10;
 		transform: translate(-50%, -100%);
 		margin-top: -8px;
-		max-width: 16rem;
+		width: max-content;
+		max-width: min(16rem, calc(100vw - 1rem));
 		padding: 0.375rem 0.625rem;
 		border-radius: var(--radius);
 		background: var(--color-header);
@@ -308,7 +377,18 @@
 		margin-top: 8px;
 	}
 
+	@media print {
+		.table-wrapper {
+			max-height: none;
+			overflow: visible;
+		}
+	}
+
 	@media (max-width: 699px) {
+		.table-wrapper {
+			scroll-padding-left: 9rem;
+		}
+
 		.player-name {
 			min-width: 8.5rem;
 			max-width: 8.5rem;
