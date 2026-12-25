@@ -1,6 +1,9 @@
-<script lang="ts" generics="C extends { eventId: number }">
+<script lang="ts" generics="C extends { eventId: number; isPast: boolean }">
 	import type { Snippet } from 'svelte';
-	import type { Attendance, PlayerRow } from '$lib/types';
+	import type { PlayerRow } from '$lib/types';
+	import { STATUS_LABEL, latestIndex, reasonOf, statusOf, tally } from '$lib/attendance';
+	import Legend from './Legend.svelte';
+	import StatusMark from './StatusMark.svelte';
 
 	let {
 		columns,
@@ -9,7 +12,8 @@
 		emptyText,
 		counts = () => true,
 		dimmed = () => false,
-		showRate = false
+		showRate = false,
+		scrollToLatest = false
 	}: {
 		columns: C[];
 		rows: PlayerRow[];
@@ -23,170 +27,126 @@
 		dimmed?: (col: C) => boolean;
 		/** Adds a "% aanwezig" column computed from the counted columns */
 		showRate?: boolean;
+		/** Opens scrolled to the last activity that already started */
+		scrollToLatest?: boolean;
 	} = $props();
 
-	const YES = 42028, UNDECIDED = 42033, NO = 42038;
+	const FOOTER = [
+		{ key: 'yes', label: 'Aanwezig' },
+		{ key: 'no', label: 'Afwezig' },
+		{ key: 'open', label: 'Nog open' }
+	] as const;
 
-	const DOT_COLOR: Record<number, string> = {
-		[YES]: '#3DAE7E',
-		[NO]:  '#F04825'
-	};
+	const countedColumns = $derived(columns.filter(counts));
+	const upcomingColumns = $derived(columns.filter((col) => !col.isPast));
+	const columnTallies = $derived(
+		columns.map((col) => tally(rows.map((row) => row.attendances[col.eventId])))
+	);
 
-	// Afwezig with a stated reason ("Ziek", "Werk", ...) is shown amber instead of red
-	const EXCUSED_COLOR = '#F5A623';
-
-	/** The reason the player typed in Twizzit, or null when there is none. */
-	function reason(att: Attendance | undefined): string | null {
-		const text = att?.comment?.trim();
-		return text ? text : null;
+	function rate(t: { yes: number; no: number; open: number }): string {
+		const total = t.yes + t.no + t.open;
+		return total === 0 ? '—' : `${Math.round((t.yes / total) * 100)}%`;
 	}
 
-	function dotColor(att: Attendance | undefined): string | null {
-		if (!att) return null;
-		if (att.attendanceTypeId === NO && reason(att)) return EXCUSED_COLOR;
-		return DOT_COLOR[att.attendanceTypeId] ?? null;
-	}
+	let wrapper = $state<HTMLDivElement>();
 
-	function tooltip(att: Attendance | undefined): string {
-		if (!att) return 'Geen gegevens';
-		const text = reason(att);
-		return text ? `${att.attendanceTypeName}: ${text}` : att.attendanceTypeName;
-	}
+	// Show the latest activity and the one after it; earlier ones are to the left
+	$effect(() => {
+		if (!scrollToLatest || !wrapper) return;
+		const headers = wrapper.querySelectorAll<HTMLElement>('thead .match-col');
+		const last = headers[Math.min(latestIndex(columns) + 1, headers.length - 1)];
+		if (last) wrapper.scrollLeft = last.offsetLeft + last.offsetWidth - wrapper.clientWidth;
+	});
 
-	// Cells with a reason get an instant custom tooltip; the rest keep the native
-	// title attribute. A fixed-position bubble avoids being clipped by the
-	// horizontally scrolling table wrapper.
+	// The reason for an absence, on hover, focus or tap. A fixed-position bubble
+	// avoids being clipped by the scrolling table wrapper.
 	let tip = $state<{ text: string; x: number; y: number; below: boolean } | null>(null);
 
-	function showTip(event: MouseEvent | FocusEvent, att: Attendance) {
+	function showTip(event: Event, text: string) {
 		const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-		// Flip under the dot when there is no room for the bubble above it
+		// Flip under the mark when there is no room for the bubble above it
 		const below = rect.top < 60;
-		tip = {
-			text: tooltip(att),
-			x: rect.left + rect.width / 2,
-			y: below ? rect.bottom : rect.top,
-			below
-		};
+		tip = { text, x: rect.left + rect.width / 2, y: below ? rect.bottom : rect.top, below };
 	}
 
 	function hideTip() {
 		tip = null;
-	}
-
-	// Per-player totals (across the counted columns)
-	function playerTotals(row: PlayerRow) {
-		let yes = 0, no = 0, undecided = 0;
-		for (const col of columns) {
-			if (!counts(col)) continue;
-			const id = row.attendances[col.eventId]?.attendanceTypeId;
-			if (id === YES) yes++;
-			else if (id === NO) no++;
-			else if (id === UNDECIDED) undecided++;
-		}
-		return { yes, no, undecided };
-	}
-
-	// Per-activity totals (across all rows)
-	function columnTotals(eventId: number) {
-		let yes = 0, no = 0, undecided = 0;
-		for (const row of rows) {
-			const id = row.attendances[eventId]?.attendanceTypeId;
-			if (id === YES) yes++;
-			else if (id === NO) no++;
-			else if (id === UNDECIDED) undecided++;
-		}
-		return { yes, no, undecided };
-	}
-
-	function rate(t: { yes: number; no: number; undecided: number }): string {
-		const total = t.yes + t.no + t.undecided;
-		return total === 0 ? '—' : `${Math.round((t.yes / total) * 100)}%`;
 	}
 </script>
 
 {#if columns.length === 0}
 	<p class="empty">{emptyText}</p>
 {:else}
-	<div class="table-wrapper">
+	<Legend />
+	<div class="table-wrapper" bind:this={wrapper} onscroll={hideTip}>
 		<table>
 			<thead>
 				<tr>
-					<th class="player-col">Speler</th>
+					<th class="player-name">Speler</th>
 					{#each columns as col}
 						<th class="match-col" class:dimmed={dimmed(col)}>
 							{@render header(col)}
 						</th>
 					{/each}
-					<th class="total-col">Totaal</th>
+					<th class="total first">Aanw.</th>
+					<th class="total">Afw.</th>
+					<th class="total">Open</th>
 					{#if showRate}
-						<th class="rate-col">%</th>
+						<th class="total">%</th>
 					{/if}
 				</tr>
 			</thead>
 			<tbody>
 				{#each rows as row}
-					{@const t = playerTotals(row)}
+					{@const t = tally(countedColumns.map((col) => row.attendances[col.eventId]))}
+					{@const toAnswer = tally(upcomingColumns.map((col) => row.attendances[col.eventId])).open}
 					<tr>
-						<td class="player-name">
-						{row.fullName}{#if t.undecided === 0}<span class="all-decided">✓</span>{/if}
-					</td>
+						<th scope="row" class="player-name">
+							{row.fullName}
+							{#if toAnswer > 0}<span class="open-count">{toAnswer} open</span>{/if}
+						</th>
 						{#each columns as col}
 							{@const att = row.attendances[col.eventId]}
-							{@const color = dotColor(att)}
-							{@const why = reason(att)}
-							{#if att && why}
-								<td
-									class="att-cell"
-									class:dimmed={dimmed(col)}
-									aria-label="{row.fullName} — {tooltip(att)}"
-									onmouseenter={(e) => showTip(e, att)}
-									onmouseleave={hideTip}
-									onfocusin={(e) => showTip(e, att)}
-									onfocusout={hideTip}
-									tabindex="0"
-								>
-									<span class="dot" style="background-color: {color}"></span>
-								</td>
-							{:else}
-								<td class="att-cell" class:dimmed={dimmed(col)} title={tooltip(att)}>
-									{#if color}
-										<span class="dot" style="background-color: {color}"></span>
-									{/if}
-								</td>
-							{/if}
+							{@const status = statusOf(att)}
+							{@const why = reasonOf(att)}
+							<td class:dimmed={dimmed(col)} title={why ? undefined : STATUS_LABEL[status]}>
+								{#if why}
+									{@const text = `${STATUS_LABEL[status]}: ${why}`}
+									<button
+										type="button"
+										aria-label={text}
+										onmouseenter={(e) => showTip(e, text)}
+										onmouseleave={hideTip}
+										onfocus={(e) => showTip(e, text)}
+										onblur={hideTip}
+										onclick={(e) => showTip(e, text)}
+									>
+										<StatusMark {status} />
+									</button>
+								{:else}
+									<StatusMark {status} />
+								{/if}
+							</td>
 						{/each}
-						<td class="total-cell">
-							<span class="sum yes">{t.yes}</span>
-							<span class="sum-sep">/</span>
-							<span class="sum no">{t.no}</span>
-							<span class="sum-sep">/</span>
-							<span class="sum undecided">{t.undecided}</span>
-						</td>
+						<td class="total first">{t.yes}</td>
+						<td class="total">{t.no}</td>
+						<td class="total">{t.open}</td>
 						{#if showRate}
-							<td class="rate-cell">{rate(t)}</td>
+							<td class="total">{rate(t)}</td>
 						{/if}
 					</tr>
 				{/each}
 			</tbody>
 			<tfoot>
-				<tr>
-					<td class="player-name footer-label">Totaal</td>
-					{#each columns as col}
-						{@const t = columnTotals(col.eventId)}
-						<td class="total-cell" class:dimmed={dimmed(col)}>
-							<span class="sum yes">{t.yes}</span>
-							<span class="sum-sep">/</span>
-							<span class="sum no">{t.no}</span>
-							<span class="sum-sep">/</span>
-							<span class="sum undecided">{t.undecided}</span>
-						</td>
-					{/each}
-					<td></td>
-					{#if showRate}
-						<td></td>
-					{/if}
-				</tr>
+				{#each FOOTER as { key, label }}
+					<tr>
+						<th scope="row" class="player-name">{label}</th>
+						{#each columns as col, i}
+							<td class="total" class:dimmed={dimmed(col)}>{columnTallies[i][key]}</td>
+						{/each}
+						<td class="first" colspan={showRate ? 4 : 3}></td>
+					</tr>
+				{/each}
 			</tfoot>
 		</table>
 	</div>
@@ -203,100 +163,127 @@
 		color: var(--color-text-muted);
 	}
 
+	/* Scrolls both ways by itself, so the dates and names can stay in view */
 	.table-wrapper {
-		overflow-x: auto;
+		width: fit-content;
+		max-width: 100%;
+		max-height: 85dvh;
+		overflow: auto;
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius);
 		background: var(--color-surface);
 	}
 
+	/* Collapsed borders do not move along with sticky cells */
 	table {
-		border-collapse: collapse;
-		min-width: 100%;
+		border-collapse: separate;
+		border-spacing: 0;
 	}
 
 	th,
 	td {
-		padding: 0.4rem 0.5rem;
+		padding: 0.375rem 0.625rem;
 		border-bottom: 1px solid var(--color-border);
-		border-right: 1px solid var(--color-border);
-		text-align: center;
-		white-space: nowrap;
-	}
-
-	th:last-child,
-	td:last-child {
-		border-right: none;
-	}
-
-	tr:last-child td {
-		border-bottom: none;
-	}
-
-	.player-col {
-		text-align: left;
-		min-width: 170px;
 		background: var(--color-surface);
+		text-align: center;
+		font-size: 0.875rem;
+		font-weight: 400;
+	}
+
+	thead th {
 		position: sticky;
-		left: 0;
-		z-index: 1;
-		border-right: 2px solid var(--color-border);
+		top: 0;
+		z-index: 2;
+		background: #f3f4f6;
+		border-bottom: 2px solid #d1d5db;
+		font-weight: 600;
+		vertical-align: bottom;
 	}
 
 	.player-name {
-		text-align: left;
-		background: var(--color-surface);
 		position: sticky;
 		left: 0;
 		z-index: 1;
-		border-right: 2px solid var(--color-border);
-	}
-
-	.match-col {
-		min-width: 110px;
-		font-size: 0.7rem;
-		vertical-align: top;
-	}
-
-	.match-col :global(.match-date) {
-		display: block;
-		font-weight: 600;
-		font-size: 0.72rem;
+		min-width: 11rem;
+		border-right: 2px solid #d1d5db;
+		text-align: left;
+		font-size: 0.9375rem;
 		white-space: nowrap;
 	}
 
-	.match-col :global(.match-opp) {
-		display: block;
-		font-size: 0.68rem;
-		color: var(--color-text-muted);
+	thead .player-name {
+		z-index: 3;
 	}
 
+	.open-count {
+		margin-left: 0.25rem;
+		padding: 0 0.375rem;
+		border: 1px dashed var(--status-open);
+		border-radius: 999px;
+		color: var(--status-open);
+		font-size: 0.8125rem;
+		white-space: nowrap;
+	}
+
+	.match-col {
+		min-width: 7rem;
+		white-space: nowrap;
+	}
+
+	.match-col :global(.match-date),
+	.match-col :global(.match-opp),
 	.match-col :global(.match-venue) {
-		display: inline-block;
-		margin-top: 2px;
-		font-size: 0.65rem;
-		font-weight: 700;
-		padding: 0 3px;
-		border-radius: 3px;
+		display: block;
+		font-size: 0.8125rem;
 	}
 
-	.match-col :global(.home) {
-		background: #d0edf9;
-		color: #0A79B2;
+	.match-col :global(.match-opp),
+	.match-col :global(.match-venue) {
+		color: var(--color-text-muted);
+		font-weight: 400;
 	}
 
-	.match-col :global(.away) {
-		background: #fde8e2;
-		color: #F04825;
+	td button {
+		display: inline-flex;
+		padding: 0.25rem;
+		border: 0;
+		background: none;
+		cursor: pointer;
 	}
 
-	.att-cell {
-		vertical-align: middle;
+	tbody tr:hover > * {
+		background: var(--color-hover);
 	}
 
-	.att-cell[tabindex]:focus-visible {
-		outline: 2px solid #0A79B2;
-		outline-offset: -2px;
+	tfoot > tr > * {
+		background: #f3f4f6;
+		font-weight: 600;
+	}
+
+	tfoot tr:first-child > * {
+		border-top: 2px solid #d1d5db;
+	}
+
+	tfoot tr:last-child > * {
+		border-bottom: 0;
+	}
+
+	.total {
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.first {
+		border-left: 2px solid #d1d5db;
+	}
+
+	/* Planned activities: what players answered in advance, not yet counted */
+	td.dimmed > :global(*) {
+		opacity: 0.55;
+	}
+
+	.dimmed {
+		color: var(--color-text-muted);
 	}
 
 	.tip {
@@ -305,13 +292,13 @@
 		transform: translate(-50%, -100%);
 		margin-top: -8px;
 		max-width: 16rem;
-		padding: 0.3rem 0.5rem;
+		padding: 0.375rem 0.625rem;
 		border-radius: var(--radius);
-		background: #133B63;
+		background: var(--color-header);
 		color: #fff;
-		font-size: 0.75rem;
-		line-height: 1.3;
-		white-space: normal;
+		font-size: 0.875rem;
+		line-height: 1.35;
+		overflow-wrap: anywhere;
 		pointer-events: none;
 		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 	}
@@ -321,101 +308,16 @@
 		margin-top: 8px;
 	}
 
-	.tip::after {
-		content: '';
-		position: absolute;
-		top: 100%;
-		left: 50%;
-		margin-left: -5px;
-		border: 5px solid transparent;
-		border-top-color: #133B63;
-	}
+	@media (max-width: 699px) {
+		.player-name {
+			min-width: 8.5rem;
+			max-width: 8.5rem;
+			white-space: normal;
+		}
 
-	.tip.below::after {
-		top: auto;
-		bottom: 100%;
-		border-top-color: transparent;
-		border-bottom-color: #133B63;
-	}
-
-	.dot {
-		display: inline-block;
-		width: 14px;
-		height: 14px;
-		border-radius: 50%;
-	}
-
-	thead th {
-		background: #f3f4f6;
-	}
-
-	tbody tr:hover td {
-		background: #f9fafb;
-	}
-
-	tbody tr:hover .player-name {
-		background: #f9fafb;
-	}
-
-	tfoot td {
-		background: #f3f4f6;
-		font-weight: 600;
-		border-top: 2px solid var(--color-border);
-	}
-
-	tfoot .player-name {
-		background: #f3f4f6;
-	}
-
-	.footer-label {
-		color: var(--color-text-muted);
-		font-size: 0.8rem;
-	}
-
-	.total-col {
-		min-width: 80px;
-		font-size: 0.75rem;
-		border-left: 2px solid var(--color-border);
-	}
-
-	.total-cell {
-		border-left: 2px solid var(--color-border);
-		font-size: 0.75rem;
-		font-variant-numeric: tabular-nums;
-	}
-
-	.sum {
-		font-weight: 600;
-	}
-
-	.sum.yes       { color: #3DAE7E; }
-	.sum.no        { color: #F04825; }
-	.sum.undecided { color: #6B7280; }
-
-	.sum-sep {
-		color: var(--color-text-muted);
-		margin: 0 1px;
-	}
-
-	.all-decided {
-		margin-left: 4px;
-		color: #3DAE7E;
-		font-size: 0.75rem;
-	}
-
-	/* Planned activities: what players answered in advance, not yet counted */
-	.dimmed {
-		opacity: 0.45;
-	}
-
-	.rate-col {
-		min-width: 56px;
-		font-size: 0.75rem;
-	}
-
-	.rate-cell {
-		font-size: 0.8rem;
-		font-weight: 600;
-		font-variant-numeric: tabular-nums;
+		td button {
+			padding: 0.6875rem;
+			margin: -0.375rem 0;
+		}
 	}
 </style>

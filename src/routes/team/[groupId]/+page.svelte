@@ -24,12 +24,11 @@
 	columns={data.columns}
 	rows={data.rows}
 	emptyText="Geen komende wedstrijden gevonden voor deze ploeg."
+	scrollToLatest={data.from === 'season'}
 >
 	{#snippet header(col)}
 		<span class="match-date">{col.date}</span>
 		<span class="match-opp">{col.opponent}</span>
-		<span class="match-venue" class:home={col.isHome} class:away={!col.isHome}>
-			{col.isHome ? 'T' : 'U'}
-		</span>
+		<span class="match-venue">{col.isHome ? 'Thuis' : 'Uit'}</span>
 	{/snippet}
 </AttendanceTable>
