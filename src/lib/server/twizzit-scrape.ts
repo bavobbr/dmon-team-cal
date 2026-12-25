@@ -61,7 +61,7 @@ async function doFetch(eventId: number, cookie: string, isRetry = false): Promis
 
 	// 302 = session expired — retry once with fresh cookie
 	if ((res.status === 302 || res.status === 403) && !isRetry) {
-		clearCookieCache();
+		clearCookieCache(cookie);
 		const freshCookie = await getSiteCookie();
 		return doFetch(eventId, freshCookie, true);
 	}
