@@ -1,20 +1,20 @@
 import type { PageServerLoad } from './$types';
 import { error } from '@sveltejs/kit';
-import { loadTeamData } from '$lib/server/team-data';
-import { fetchGroup } from '$lib/server/twizzit-api';
-import { getSeasonRange } from '$lib/server/season';
+import { loadMatchView } from '$lib/server/team-data';
 
-export const load: PageServerLoad = async ({ params, url }) => {
+export const load: PageServerLoad = async ({ params, url, parent }) => {
 	const groupId = Number(params.groupId);
 	if (isNaN(groupId)) throw error(400, 'Invalid group ID');
 
-	// Unknown teams (e.g. an old bookmark) fall back to the outdoor season
-	const indoor = (await fetchGroup(groupId))?.indoor ?? false;
-	const fromParam = url.searchParams.get('from') === 'season' ? 'season' : 'today';
-	const { columns, rows } = await loadTeamData(
-		groupId,
-		fromParam === 'season' ? getSeasonRange(indoor) : undefined,
-		indoor
-	);
-	return { columns, rows, groupId, from: fromParam };
+	const { team } = await parent();
+	const season = url.searchParams.get('from') === 'season';
+	try {
+		// Teams outside the team list (e.g. an old bookmark) use the outdoor season
+		const { columns, rows, view } = await loadMatchView(groupId, season, team?.indoor ?? false);
+		return { columns, rows, view, groupId, from: season ? 'season' : 'today' };
+	} catch (e) {
+		// Twizzit answers 500 for a group that doesn't exist
+		if (!team) throw error(404, 'Team not found');
+		throw e;
+	}
 };

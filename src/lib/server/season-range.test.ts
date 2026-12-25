@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getHalfSeasonRange, getIndoorSeasonRange, getSeasonRange } from './season-range.ts';
+import {
+	brusselsNow,
+	getHalfSeasonRange,
+	getIndoorSeasonRange,
+	getRecentRange,
+	getSeasonRange
+} from './season-range.ts';
 
 const day = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12);
 
@@ -30,4 +36,17 @@ test('getSeasonRange picks indoor or half-season', () => {
 
 test('half-season unchanged', () => {
 	assert.deepEqual(getHalfSeasonRange(day(2027, 3, 1)), { from: '2027-01-01', to: '2027-07-31' });
+});
+
+test('recent range: late February still reaches the matches before the winter break', () => {
+	assert.deepEqual(getRecentRange(150, new Date('2027-02-28T12:00:00Z')), {
+		from: '2026-10-01',
+		to: '2027-02-28'
+	});
+});
+
+test('recent range: 00:30 in Brussels is already the next day', () => {
+	const now = new Date('2027-01-01T23:30:00Z');
+	assert.equal(getRecentRange(0, now).to, '2027-01-02');
+	assert.equal(brusselsNow(now), '2027-01-02 00:30');
 });

@@ -19,7 +19,19 @@ import type {
 const EVENT_TYPE: Record<ActivityKind, number> = { match: 3, training: 2 };
 
 /** The training tab's default view looks back this many days from today */
-export const RECENT_TRAINING_DAYS = 28;
+const RECENT_TRAINING_DAYS = 28;
+
+/**
+ * When the default view has nothing to show, look back this far for the latest
+ * activities. Long enough to bridge the winter break, across the half-season
+ * boundary on 1 January.
+ */
+const FALLBACK_DAYS = 150;
+const FALLBACK_MATCHES = 3;
+const FALLBACK_TRAININGS = 4;
+
+/** Which activities a team page shows: its default range, the latest ones instead, or the season */
+export type View = 'default' | 'fallback' | 'season';
 
 function extractOpponent(eventName: string, isHome: boolean): string {
 	const sep = ' - ';
@@ -146,24 +158,20 @@ export interface TeamData {
 	rows: PlayerRow[];
 }
 
+/** Matches in the range; `last` keeps only that many of the latest ones */
 export async function loadTeamData(
 	groupId: number,
-	range?: DateRange,
-	indoor = false
+	{ from, to }: DateRange,
+	last = Infinity
 ): Promise<TeamData> {
-	// Default view starts today but keeps the current season's end bound
-	const { from, to } = range ?? {
-		...getSeasonRange(indoor),
-		from: new Date().toISOString().slice(0, 10)
-	};
-
 	const [competitionTeamId, feedEvents, roster] = await Promise.all([
 		fetchCompetitionTeamId(groupId),
 		fetchActivityFeed(groupId, 'match', from, to),
 		loadRoster(groupId)
 	]);
 
-	const resolved = await resolveActivities(feedEvents, 'match');
+	// Cut before the rows are built, so guests of dropped matches don't appear
+	const resolved = (await resolveActivities(feedEvents, 'match')).slice(-last);
 
 	const now = brusselsNow();
 	const columns: MatchColumn[] = resolved.map(({ event, details }) => {
@@ -186,6 +194,23 @@ export async function loadTeamData(
 	return { columns, rows: buildRows(roster, resolved) };
 }
 
+/** What the match tab and its download show */
+export async function loadMatchView(
+	groupId: number,
+	season: boolean,
+	indoor: boolean
+): Promise<TeamData & { view: View }> {
+	const seasonRange = getSeasonRange(indoor);
+	if (season) return { ...(await loadTeamData(groupId, seasonRange)), view: 'season' };
+
+	// Starts today but keeps the current season's end bound
+	const upcoming = await loadTeamData(groupId, { ...seasonRange, from: brusselsNow().slice(0, 10) });
+	if (upcoming.columns.length > 0) return { ...upcoming, view: 'default' };
+
+	const latest = await loadTeamData(groupId, getRecentRange(FALLBACK_DAYS), FALLBACK_MATCHES);
+	return { ...latest, view: latest.columns.length > 0 ? 'fallback' : 'default' };
+}
+
 // ─── Trainings ────────────────────────────────────────────────────────────────
 
 export interface TrainingData {
@@ -193,16 +218,18 @@ export interface TrainingData {
 	rows: PlayerRow[];
 }
 
-/** Defaults to the last four weeks up to today: the coach looks back at who came */
-export async function loadTrainingData(groupId: number, range?: DateRange): Promise<TrainingData> {
-	const { from, to } = range ?? getRecentRange(RECENT_TRAINING_DAYS);
-
+/** Trainings in the range; `last` keeps only that many of the latest ones */
+export async function loadTrainingData(
+	groupId: number,
+	{ from, to }: DateRange,
+	last = Infinity
+): Promise<TrainingData> {
 	const [feedEvents, roster] = await Promise.all([
 		fetchActivityFeed(groupId, 'training', from, to),
 		loadRoster(groupId)
 	]);
 
-	const resolved = await resolveActivities(feedEvents, 'training');
+	const resolved = (await resolveActivities(feedEvents, 'training')).slice(-last);
 
 	const now = brusselsNow();
 	const columns: TrainingColumn[] = resolved.map(({ event }) => ({
@@ -214,4 +241,19 @@ export async function loadTrainingData(groupId: number, range?: DateRange): Prom
 	}));
 
 	return { columns, rows: buildRows(roster, resolved) };
+}
+
+/** What the training tab and its download show. By default the last four weeks: who came? */
+export async function loadTrainingView(
+	groupId: number,
+	season: boolean,
+	indoor: boolean
+): Promise<TrainingData & { view: View }> {
+	if (season) return { ...(await loadTrainingData(groupId, getSeasonRange(indoor))), view: 'season' };
+
+	const recent = await loadTrainingData(groupId, getRecentRange(RECENT_TRAINING_DAYS));
+	if (recent.columns.length > 0) return { ...recent, view: 'default' };
+
+	const latest = await loadTrainingData(groupId, getRecentRange(FALLBACK_DAYS), FALLBACK_TRAININGS);
+	return { ...latest, view: latest.columns.length > 0 ? 'fallback' : 'default' };
 }
