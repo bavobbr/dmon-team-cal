@@ -42,7 +42,7 @@
 
 	@media (max-width: 699px) {
 		.back {
-			padding: 0.625rem 0;
+			padding: 0.6875rem 0;
 		}
 	}
 </style>

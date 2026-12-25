@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import ActivityCards from '$lib/components/ActivityCards.svelte';
 	import AttendanceTable from '$lib/components/AttendanceTable.svelte';
 	import TeamToolbar from '$lib/components/TeamToolbar.svelte';
 
@@ -26,15 +27,28 @@
 	</p>
 {/if}
 
-<AttendanceTable
-	columns={data.columns}
-	rows={data.rows}
-	emptyText="Geen komende wedstrijden gevonden voor deze ploeg."
-	scrollToLatest={data.from === 'season'}
->
-	{#snippet header(col)}
-		<span class="match-date">{col.date}</span>
-		<span class="match-opp">{col.opponent}</span>
-		<span class="match-venue">{col.isHome ? 'Thuis' : 'Uit'}</span>
-	{/snippet}
-</AttendanceTable>
+{#if data.view !== 'season'}
+	<ActivityCards
+		columns={data.columns}
+		rows={data.rows}
+		title={(col) => `${col.opponent} · ${col.isHome ? 'Thuis' : 'Uit'}`}
+		wide={data.columns.some((col) => !col.isPast) ? 'first' : 'none'}
+	/>
+{/if}
+
+<div class:wide-only={data.view !== 'season' && data.columns.length > 0}>
+	<AttendanceTable
+		columns={data.columns}
+		rows={data.rows}
+		emptyText={data.view === 'season'
+			? 'Geen wedstrijden gevonden in dit seizoen voor deze ploeg.'
+			: 'Geen komende wedstrijden gevonden voor deze ploeg.'}
+		scrollToLatest={data.from === 'season'}
+	>
+		{#snippet header(col)}
+			<span class="match-date">{col.date}</span>
+			<span class="match-opp">{col.opponent}</span>
+			<span class="match-venue">{col.isHome ? 'Thuis' : 'Uit'}</span>
+		{/snippet}
+	</AttendanceTable>
+</div>
