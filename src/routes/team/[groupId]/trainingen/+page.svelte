@@ -22,6 +22,10 @@
 		: null}
 />
 
+{#if data.view === 'fallback'}
+	<p class="notice">Geen trainingen in de afgelopen 4 weken. Dit waren de laatste.</p>
+{/if}
+
 <AttendanceTable
 	columns={data.columns}
 	rows={data.rows}

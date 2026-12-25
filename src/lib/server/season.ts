@@ -1,6 +1,6 @@
 import { siteFetch, SITE_BASE } from './site-fetch';
 import { ORG_ID, FALLBACK_SEASON_ID } from './constants';
-import type { Season, DateRange } from '../types';
+import type { Season } from '../types';
 
 // ─── Current season discovery ─────────────────────────────────────────────────
 //
@@ -109,33 +109,10 @@ export async function getCurrentSeasonId(): Promise<number> {
 	return (await getCurrentSeason()).id;
 }
 
-export { getHalfSeasonRange, getIndoorSeasonRange, getSeasonRange } from './season-range';
-
-// ─── Relative ranges ──────────────────────────────────────────────────────────
-//
-// Twizzit's dates are Belgian wall-clock time ("YYYY-MM-DD HH:MM"), while the
-// server may run in UTC (Cloud Run). Compare against Brussels time so a
-// training at 20:30 does not count as "already happened" at 19:00 local.
-
-const BRUSSELS = new Intl.DateTimeFormat('sv-SE', {
-	timeZone: 'Europe/Brussels',
-	year: 'numeric',
-	month: '2-digit',
-	day: '2-digit',
-	hour: '2-digit',
-	minute: '2-digit',
-	hour12: false
-});
-
-/** Current Brussels time as "YYYY-MM-DD HH:MM", comparable with Twizzit's dates */
-export function brusselsNow(now: Date = new Date()): string {
-	return BRUSSELS.format(now);
-}
-
-/** The last `days` days up to and including today (Brussels) */
-export function getRecentRange(days: number, now: Date = new Date()): DateRange {
-	const to = brusselsNow(now).slice(0, 10);
-	const from = new Date(`${to}T00:00:00Z`);
-	from.setUTCDate(from.getUTCDate() - days);
-	return { from: from.toISOString().slice(0, 10), to };
-}
+export {
+	brusselsNow,
+	getHalfSeasonRange,
+	getIndoorSeasonRange,
+	getRecentRange,
+	getSeasonRange
+} from './season-range';

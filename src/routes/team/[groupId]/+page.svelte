@@ -20,6 +20,12 @@
 	downloadHref={data.columns.length > 0 ? `/team/${data.groupId}/download?from=${data.from}` : null}
 />
 
+{#if data.view === 'fallback'}
+	<p class="notice">
+		Geen wedstrijden meer gepland in {data.team?.indoor ? 'dit indoorseizoen' : 'deze seizoenshelft'}. Dit waren de laatste.
+	</p>
+{/if}
+
 <AttendanceTable
 	columns={data.columns}
 	rows={data.rows}

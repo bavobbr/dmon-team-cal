@@ -41,7 +41,7 @@ export const GET: RequestHandler = async ({ url }) => {
 						try {
 							results[i] = kind === 'training'
 								? await loadTrainingData(group.id, range)
-								: await loadTeamData(group.id, range, indoor);
+								: await loadTeamData(group.id, range);
 						} catch {
 							results[i] = { columns: [], rows: [] };
 						}
