@@ -1,17 +1,7 @@
-import { readFileSync, writeFileSync } from 'fs';
 import { env } from '$env/dynamic/private';
 const { SITE_USER, SITE_PASSWORD } = env;
 
 const SITE_BASE = 'https://app.twizzit.com';
-
-const COOKIE_FILE = '/tmp/dmon-cookie-cache.json';
-
-function readCache<T>(path: string): T | null {
-	try { return JSON.parse(readFileSync(path, 'utf8')) as T; } catch { return null; }
-}
-function writeCache(path: string, data: unknown) {
-	try { writeFileSync(path, JSON.stringify(data)); } catch { /* ignore */ }
-}
 
 // ─── Site session cookie cache ────────────────────────────────────────────────
 
@@ -25,7 +15,6 @@ let cookieInFlight: Promise<string> | null = null;
 
 export async function getSiteCookie(): Promise<string> {
 	const BUFFER_MS = 10 * 60 * 1000;
-	if (!cookieCache) cookieCache = readCache<CookieCache>(COOKIE_FILE);
 	if (cookieCache && Date.now() < cookieCache.expiresAt - BUFFER_MS) {
 		return cookieCache.cookieHeader;
 	}
@@ -67,13 +56,17 @@ export async function getSiteCookie(): Promise<string> {
 			cookieHeader: rawCookie,
 			expiresAt: Date.now() + 2 * 60 * 60 * 1000
 		};
-		writeCache(COOKIE_FILE, cookieCache);
 		return cookieCache.cookieHeader;
 	})().finally(() => { cookieInFlight = null; });
 
 	return cookieInFlight;
 }
 
-export function clearCookieCache() {
-	cookieCache = null;
+/**
+ * Drop the cached cookie after Twizzit rejected it. Requests run in parallel, so
+ * a late failure may still carry the previous cookie: that must not throw away
+ * the session another request just opened.
+ */
+export function clearCookieCache(rejectedCookie: string) {
+	if (cookieCache?.cookieHeader === rejectedCookie) cookieCache = null;
 }

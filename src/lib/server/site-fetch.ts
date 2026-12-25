@@ -33,7 +33,7 @@ async function doSiteFetch(
 	console.log(`[twizzit] ${method} ${url} → ${res.status} (${Date.now() - t0}ms)${isRetry ? ' [retry]' : ''}`);
 
 	if ((res.status === 302 || res.status === 403) && !isRetry) {
-		clearCookieCache();
+		clearCookieCache(cookie);
 		const freshCookie = await getSiteCookie();
 		return doSiteFetch(url, options, freshCookie, true);
 	}
