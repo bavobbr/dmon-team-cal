@@ -48,7 +48,7 @@ export const GET: RequestHandler = async ({ url }) => {
 						} catch (e) {
 							console.error(`[export] ${group.name} failed:`, e);
 							failed.add(group.id);
-							results[i] = { columns: [], rows: [] };
+							results[i] = { columns: [], rows: [], incomplete: false };
 						}
 						done++;
 						send({ type: 'progress', done, total: groups.length, current: group.name });
@@ -88,7 +88,9 @@ export const GET: RequestHandler = async ({ url }) => {
 					type: 'done',
 					file: base64,
 					// Named in the browser: these teams are missing from the file
-					failed: groups.filter((g) => failed.has(g.id)).map((g) => g.name)
+					failed: groups.filter((g) => failed.has(g.id)).map((g) => g.name),
+					// In the file, but some of their activities could not be loaded
+					incomplete: groups.filter((_, i) => results[i].incomplete).map((g) => g.name)
 				});
 			} catch (e) {
 				console.error('[export] failed:', e);

@@ -27,7 +27,8 @@ A web app for **D-Mon Hockey Club** that shows match and training attendance per
   row per player per activity, with IDs, a real date column, the status and the reason the
   player gave) for analysis in other tools. For matches it also has the opponent and home/away
 - Exports all teams at once to `.xlsx` (one sheet per team, plus a combined **Data** sheet) with
-  a real-time progress bar; teams that could not be loaded are named afterwards
+  a real-time progress bar; teams that could not be loaded, fully or partly, are named
+  afterwards
 - Exports a player list (ID, name, team) across all teams
 - Protected by HTTP Basic Auth — single shared club password; an address is blocked for up to
   15 minutes after 20 wrong passwords
@@ -56,6 +57,7 @@ src/
 │   ├── types.ts                 # Shared TypeScript interfaces
 │   ├── attendance.ts            # What an attendance record means: status, totals, card order
 │   ├── teams.ts                 # Team filter + recently viewed teams
+│   ├── table-scroll.ts          # Where the season table opens
 │   ├── server/
 │   │   ├── auth.ts              # Twizzit session cookie (2h cache, CSRF login)
 │   │   ├── login.ts             # Basic Auth parsing + failed-login limiter
@@ -64,6 +66,7 @@ src/
 │   │   ├── activity-types.ts    # Subtype colours per family (Wedstrijd / Training types)
 │   │   ├── site-fetch.ts        # Authenticated fetch + 10m URL response cache
 │   │   ├── team-data.ts         # Main orchestrator: roster + matches/trainings + attendance
+│   │   ├── view.ts              # Default range, or the latest activities when it is empty
 │   │   ├── twizzit-api.ts       # HTML scrapers: groups, roster, activity feed (10m cache)
 │   │   ├── twizzit-scrape.ts    # Parses window.initActivityDetails() JS objects (10m cache)
 │   │   └── xlsx-builder.ts      # Builds styled Excel worksheets

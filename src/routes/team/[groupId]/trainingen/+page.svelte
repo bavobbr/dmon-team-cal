@@ -23,6 +23,12 @@
 		: null}
 />
 
+{#if data.incomplete}
+	<p class="notice">
+		Een deel van de gegevens kon niet geladen worden uit Twizzit. Herlaad de pagina om het opnieuw te proberen.
+	</p>
+{/if}
+
 {#if data.view === 'fallback'}
 	<p class="notice">Geen trainingen in de afgelopen 4 weken. Dit waren de laatste.</p>
 {/if}

@@ -51,11 +51,13 @@ export function tally(atts: Iterable<Attendance | undefined>): Tally {
 	return result;
 }
 
-export interface PlayerGroups {
-	open: PlayerRow[];
-	absent: { row: PlayerRow; reason: string | null }[];
-	present: PlayerRow[];
+export interface PlayerAnswer {
+	row: PlayerRow;
+	/** Also possible without an absence, e.g. "komt later" */
+	reason: string | null;
 }
+
+export type PlayerGroups = Record<'open' | 'absent' | 'present', PlayerAnswer[]>;
 
 /** The players invited to one activity, grouped by their answer */
 export function groupPlayers(rows: PlayerRow[], eventId: number): PlayerGroups {
@@ -63,9 +65,10 @@ export function groupPlayers(rows: PlayerRow[], eventId: number): PlayerGroups {
 	for (const row of rows) {
 		const att = row.attendances[eventId];
 		const status = statusOf(att);
-		if (status === 'yes') groups.present.push(row);
-		else if (status === 'no' || status === 'excused') groups.absent.push({ row, reason: reasonOf(att) });
-		else if (status === 'open') groups.open.push(row);
+		const answer = { row, reason: reasonOf(att) };
+		if (status === 'yes') groups.present.push(answer);
+		else if (status === 'no' || status === 'excused') groups.absent.push(answer);
+		else if (status === 'open') groups.open.push(answer);
 	}
 	return groups;
 }
