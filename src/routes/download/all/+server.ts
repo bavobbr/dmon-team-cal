@@ -16,24 +16,27 @@ function sanitizeSheetName(name: string): string {
 	return name.replace(/[/\\?*[\]:]/g, '').slice(0, 31);
 }
 
-function send(controller: ReadableStreamDefaultController, data: object) {
-	const encoder = new TextEncoder();
-	controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
-}
-
 export const GET: RequestHandler = async ({ url }) => {
 	const kind = url.searchParams.get('kind') === 'training' ? 'training' : 'match';
 	// Outdoor unless asked otherwise, so old links keep their meaning
 	const indoor = url.searchParams.get('section') === 'indoor';
 
+	const encoder = new TextEncoder();
+	let cancelled = false;
+
 	const stream = new ReadableStream({
 		async start(controller) {
+			function send(data: object) {
+				if (!cancelled) controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
+			}
+
 			try {
 				const groups = (await fetchGroups()).filter((g) => g.indoor === indoor);
 				const range = getSeasonRange(indoor);
-				send(controller, { type: 'start', total: groups.length });
+				send({ type: 'start', total: groups.length });
 
 				const results: Array<TeamData | TrainingData> = new Array(groups.length);
+				const failed = new Set<number>();
 				let done = 0;
 
 				await Promise.allSettled(
@@ -42,13 +45,20 @@ export const GET: RequestHandler = async ({ url }) => {
 							results[i] = kind === 'training'
 								? await loadTrainingData(group.id, range)
 								: await loadTeamData(group.id, range);
-						} catch {
+						} catch (e) {
+							console.error(`[export] ${group.name} failed:`, e);
+							failed.add(group.id);
 							results[i] = { columns: [], rows: [] };
 						}
 						done++;
-						send(controller, { type: 'progress', done, total: groups.length, current: group.name });
+						send({ type: 'progress', done, total: groups.length, current: group.name });
 					})
 				);
+
+				if (cancelled) return;
+				if (groups.length > 0 && failed.size === groups.length) {
+					throw new Error('no team could be loaded');
+				}
 
 				// Build workbook
 				const wb = XLSX.utils.book_new();
@@ -74,11 +84,20 @@ export const GET: RequestHandler = async ({ url }) => {
 				}
 
 				const base64: string = XLSX.write(wb, { type: 'base64', bookType: 'xlsx' });
-				send(controller, { type: 'done', file: base64 });
+				send({
+					type: 'done',
+					file: base64,
+					// Named in the browser: these teams are missing from the file
+					failed: groups.filter((g) => failed.has(g.id)).map((g) => g.name)
+				});
 			} catch (e) {
-				send(controller, { type: 'error', message: String(e) });
+				console.error('[export] failed:', e);
+				send({ type: 'error' });
 			}
-			controller.close();
+			if (!cancelled) controller.close();
+		},
+		cancel() {
+			cancelled = true;
 		}
 	});
 
